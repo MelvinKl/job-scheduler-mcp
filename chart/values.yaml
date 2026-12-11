@@ -1,0 +1,52 @@
+# Server image (the MCP server itself). tag empty ⇒ "latest"; set the exact
+# tag in values (or via --set at install time) for reproducible deploys.
+image:
+  repository: job-scheduler-mcp
+  tag: ""                 # empty ⇒ "latest"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+runnerImage:
+  repository: job-scheduler-mcp-runner
+  tag: ""                 # REQUIRED non-empty before any job can be created
+  pullPolicy: IfNotPresent
+replicaCount: 1           # MUST stay 1 — single writer for the unsuspend loop
+service:
+  type: ClusterIP
+  port: 8080
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tls: []
+authToken: ""               # empty ⇒ chart generates randAlphaNum(32) — unpinned tokens rotate on every helm upgrade
+config:                     # camelCase → upper-snake env keys in the ConfigMap
+  serverTimezone: "UTC"
+  cronTimezoneSupported: true
+  cronConcurrencyPolicy: "Forbid"
+  schedulerTickSeconds: 10
+  schedulerEnabled: true
+  defaultTtlSeconds: 604800
+  defaultBackoffLimit: 0
+  defaultBackoffLimitSeconds: 10
+  defaultActiveDeadlineSeconds: ""
+  defaultStepTimeoutSeconds: 1800
+  maxStepTimeoutSeconds: 3600
+  captureMaxBytes: 65536
+  payloadMaxBytes: 262144
+  maxSteps: 10
+  resultAnnotationCap: 65536
+  allowedHosts: ""
+  mcpAllowedHosts: ""
+  allowPrivateNets: false
+  logLevel: "INFO"
+  logJson: true
+  metricsEnabled: true
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits:  {cpu: 500m, memory: 512Mi}
+probes:
+  livenessInitialDelay: 10
+  readinessInitialDelay: 5
+  startupFailureThreshold: 3
+podAnnotations: {}

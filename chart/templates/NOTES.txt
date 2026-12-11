@@ -1,0 +1,18 @@
+job-scheduler-mcp installed.
+
+Service:  http://{{ include "job-scheduler-mcp.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+
+Fetch the MCP bearer token:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "job-scheduler-mcp.fullname" . }}-server-token \
+    -o jsonpath='{.data.MCP_AUTH_TOKEN}' | base64 -decode
+
+MCP client config snippet:
+  {
+    "url": "http://{{ include "job-scheduler-mcp.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/mcp",
+    "headers": {"Authorization": "Bearer <token>"}
+  }
+
+Warnings:
+  * replicaCount MUST stay 1 — the unsuspend loop must have exactly one writer.
+  * runnerImage must be pullable by every node that may schedule runner pods.
+  * unpinned authToken rotates on every helm upgrade — pin it in values for stability.

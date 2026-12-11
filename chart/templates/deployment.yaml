@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "job-scheduler-mcp.fullname" . }}-server
+  labels:
+    {{- include "job-scheduler-mcp.labels" . | nindent 4 }}
+    {{- include "job-scheduler-mcp.selectorLabels" . | nindent 4 }}
+spec:
+  # keep at 1 replica — the unsuspend loop must have exactly one writer
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "job-scheduler-mcp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "job-scheduler-mcp.labels" . | nindent 8 }}
+        {{- include "job-scheduler-mcp.selectorLabels" . | nindent 8 }}
+      annotations:
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "job-scheduler-mcp.fullname" . }}-server
+      imagePullSecrets:
+        {{- toYaml .Values.imagePullSecrets | nindent 8 }}
+      containers:
+        - name: server
+          image: "{{ include "job-scheduler-mcp.imageRef" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: MY_SERVICE_ACCOUNT_NAME
+              value: {{ include "job-scheduler-mcp.fullname" . }}-server
+            - name: RESULT_SERVICE_URL
+              value: "http://{{ include "job-scheduler-mcp.fullname" . }}:{{ .Values.service.port }}"
+            - name: RUNNER_IMAGE
+              value: "{{ include "job-scheduler-mcp.runnerImageRef" . }}"
+          envFrom:
+            - configMapRef:
+                name: {{ include "job-scheduler-mcp.fullname" . }}-server
+            - secretRef:
+                name: {{ include "job-scheduler-mcp.fullname" . }}-server-token
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: {{ .Values.probes.livenessInitialDelay }}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: {{ .Values.probes.readinessInitialDelay }}
+            periodSeconds: 10
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: {{ .Values.probes.startupFailureThreshold }}
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

@@ -1,0 +1,47 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute next integer tag
+        id: tag
+        run: |
+          set -e
+          last_tag=$(git tag -l '[0-9]*' | sort -n | tail -1)
+          if [ -z "$last_tag" ]; then
+            next=1
+          else
+            next=$((last_tag + 1))
+          fi
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "next=$next"
+      - name: Fail if tag already exists
+        run: |
+          if git rev-parse -q --verify "refs/tags/${{ steps.tag.outputs.next }}"; then
+            echo "tag ${{ steps.tag.outputs.next }} already exists"
+            exit 1
+          fi
+      - name: Create and push tag
+        run: |
+          set -e
+          git tag "${{ steps.tag.outputs.next }}"
+          git push origin "${{ steps.tag.outputs.next }}"
+      - name: Create GitHub release
+        uses: actions/create-release@v1
+        with:
+          tag_name: "${{ steps.tag.outputs.next }}"
+          release_name: "Release ${{ steps.tag.outputs.next }}"
+          body: "Automatic release on every main-branch change."
+          draft: false
+          prerelease: false

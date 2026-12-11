@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "job-scheduler-mcp.fullname" . }}-server
+  labels:
+    {{- include "job-scheduler-mcp.labels" . | nindent 4 }}
+data:
+  SERVER_TIMEZONE: "{{ .Values.config.serverTimezone }}"
+  CRON_TIMEZONE_SUPPORTED: "{{ .Values.config.cronTimezoneSupported }}"
+  CRON_CONCURRENCY_POLICY: "{{ .Values.config.cronConcurrencyPolicy }}"
+  SCHEDULER_TICK_SECONDS: "{{ .Values.config.schedulerTickSeconds }}"
+  SCHEDULER_ENABLED: "{{ .Values.config.schedulerEnabled }}"
+  DEFAULT_TTL_SECONDS: "{{ .Values.config.defaultTtlSeconds }}"
+  DEFAULT_BACKOFF_LIMIT: "{{ .Values.config.defaultBackoffLimit }}"
+  DEFAULT_BACKOFF_LIMIT_SECONDS: "{{ .Values.config.defaultBackoffLimitSeconds }}"
+  DEFAULT_ACTIVE_DEADLINE_SECONDS: "{{ .Values.config.defaultActiveDeadlineSeconds }}"
+  DEFAULT_STEP_TIMEOUT_SECONDS: "{{ .Values.config.defaultStepTimeoutSeconds }}"
+  MAX_STEP_TIMEOUT_SECONDS: "{{ .Values.config.maxStepTimeoutSeconds }}"
+  CAPTURE_MAX_BYTES: "{{ .Values.config.captureMaxBytes }}"
+  PAYLOAD_MAX_BYTES: "{{ .Values.config.payloadMaxBytes }}"
+  MAX_STEPS: "{{ .Values.config.maxSteps }}"
+  RESULT_ANNOTATION_CAP: "{{ .Values.config.resultAnnotationCap }}"
+  ALLOWED_HOSTS: "{{ .Values.config.allowedHosts }}"
+  {{- if .Values.config.mcpAllowedHosts }}
+  MCP_ALLOWED_HOSTS: "{{ .Values.config.mcpAllowedHosts }}"
+  {{- end }}
+  ALLOW_PRIVATE_NETS: "{{ .Values.config.allowPrivateNets }}"
+  LOG_LEVEL: "{{ .Values.config.logLevel }}"
+  LOG_JSON: "{{ .Values.config.logJson }}"
+  METRICS_ENABLED: "{{ .Values.config.metricsEnabled }}"

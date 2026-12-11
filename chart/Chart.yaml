@@ -1,0 +1,6 @@
+apiVersion: v2
+name: job-scheduler-mcp
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+description: "MCP server managing k8s Jobs/CronJobs whose payloads are HTTP API and/or MCP calls; native k8s batch resources as source of truth; runner image executes payloads."
