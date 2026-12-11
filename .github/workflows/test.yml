@@ -16,7 +16,9 @@ jobs:
           python-version: "3.12"
       - run: uv sync --frozen
       - run: uv run pytest -q --cov=src/job_scheduler_mcp --cov-report=term-missing
-      - uses: helm/action-helm@v1
-        if: always()
-        with:
-          args: lint chart/
+      - name: Install helm
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 --output /tmp/get-helm-3
+          bash /tmp/get-helm-3
+      - name: Helm lint
+        run: helm lint chart/
