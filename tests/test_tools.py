@@ -28,6 +28,8 @@ def _tools(settings, client):
     return fresh2_tools
 
 
+@pytest.mark.req("REQ-02")
+@pytest.mark.req("REQ-12")
 @pytest.mark.anyio
 async def test_create_and_get_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -46,6 +48,7 @@ async def test_create_and_get_job(fake_env, monkeypatch):
     assert out["kind"] == "one_shot"
 
 
+@pytest.mark.req("REQ-09")
 @pytest.mark.anyio
 async def test_trigger_scheduled_job_early(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -63,6 +66,7 @@ async def test_trigger_scheduled_job_early(fake_env, monkeypatch):
     assert job.spec.suspend is False
 
 
+@pytest.mark.req("REQ-03")
 @pytest.mark.anyio
 async def test_create_at_job_is_scheduled(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -79,6 +83,9 @@ async def test_create_at_job_is_scheduled(fake_env, monkeypatch):
     assert job.spec.suspend is True
 
 
+@pytest.mark.req("REQ-04")
+@pytest.mark.req("REQ-11")
+@pytest.mark.req("REQ-12")
 @pytest.mark.anyio
 async def test_create_cron_then_list_runs_and_delete(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -103,6 +110,7 @@ async def test_create_cron_then_list_runs_and_delete(fake_env, monkeypatch):
         await tools["get_job"](id="cron/daily-cron")
 
 
+@pytest.mark.req("REQ-10")
 @pytest.mark.anyio
 async def test_trigger_pause_resume_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -132,6 +140,7 @@ async def test_trigger_pause_resume_job(fake_env, monkeypatch):
         await tools["resume_job"](id="job/trigger-me")
 
 
+@pytest.mark.req("REQ-13")
 @pytest.mark.anyio
 async def test_get_overview_counts(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -143,6 +152,7 @@ async def test_get_overview_counts(fake_env, monkeypatch):
     assert "cron" in out["counts"]
 
 
+@pytest.mark.req("REQ-02")
 @pytest.mark.anyio
 async def test_duplicate_name_rejected(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -160,6 +170,7 @@ async def test_duplicate_name_rejected(fake_env, monkeypatch):
         )
 
 
+@pytest.mark.req("REQ-11")
 @pytest.mark.anyio
 async def test_delete_unknown_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -169,6 +180,8 @@ async def test_delete_unknown_job(fake_env, monkeypatch):
         await tools["delete_job"](id="job/nope")
 
 
+@pytest.mark.req("REQ-08")
+@pytest.mark.req("REQ-17")
 @pytest.mark.anyio
 async def test_sse_auth_token_rejected(monkeypatch, fake_env):
     """Transport security rejects unknown Host headers."""

@@ -34,6 +34,7 @@ def _seed_scheduled_job(settings, name="sched-test"):
     return job
 
 
+@pytest.mark.req("REQ-06")
 @pytest.mark.anyio
 async def test_tick_unsuspends_due_job(fake_env, monkeypatch):
     settings = _env(monkeypatch, NAMESPACE="default")
@@ -51,6 +52,7 @@ async def test_tick_unsuspends_due_job(fake_env, monkeypatch):
     assert after.metadata.annotations.get("job-scheduler.mcp/started-at")
 
 
+@pytest.mark.req("REQ-06")
 @pytest.mark.anyio
 async def test_tick_idempotent(fake_env, monkeypatch):
     settings = _env(monkeypatch, NAMESPACE="default")
@@ -63,6 +65,7 @@ async def test_tick_idempotent(fake_env, monkeypatch):
     assert result2["started"] == 0
 
 
+@pytest.mark.req("REQ-06")
 @pytest.mark.anyio
 async def test_not_due_when_future(fake_env, monkeypatch):
     settings = _env(monkeypatch, NAMESPACE="default")

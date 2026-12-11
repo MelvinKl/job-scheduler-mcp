@@ -15,6 +15,7 @@ from job_scheduler_mcp.k8s.validation import validate_definition
 from job_scheduler_mcp.k8s.build import SCHEDULED_START_ANNOTATION
 
 
+@pytest.mark.req("REQ-14")
 def test_json_formatter_output():
     f = JsonFormatter()
     rec = logging.LogRecord("test", logging.INFO, __file__, 1, "event", ({"user": "melvin", "n": 3},), None)
@@ -27,6 +28,7 @@ def test_json_formatter_output():
     assert "ts" in data
 
 
+@pytest.mark.req("REQ-14")
 def test_setup_logging_json_and_plain(monkeypatch):
     from job_scheduler_mcp.config import Settings
     monkeypatch.setenv("NAMESPACE", "default")
@@ -52,6 +54,7 @@ def _seed_due_job(settings, client, name="sched-loop"):
     return client.create_job(job)
 
 
+@pytest.mark.req("REQ-06")
 @pytest.mark.anyio
 async def test_is_due_logic():
     class FakeJob:
@@ -71,6 +74,7 @@ async def test_is_due_logic():
     assert is_due(job, datetime.now(timezone.utc))[0] is False
 
 
+@pytest.mark.req("REQ-06")
 @pytest.mark.anyio
 async def test_run_loop_start_and_stop(monkeypatch):
     import asyncio
@@ -91,6 +95,7 @@ async def test_run_loop_start_and_stop(monkeypatch):
     await asyncio.wait_for(task, timeout=3)
 
 
+@pytest.mark.req("REQ-06")
 @pytest.mark.anyio
 async def test_late_start_flag_set_via_annotation(fake_env, monkeypatch):
     settings = Settings()

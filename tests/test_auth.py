@@ -2,6 +2,7 @@ import os
 import pytest
 
 
+@pytest.mark.req("REQ-17")
 @pytest.mark.anyio
 async def test_open_mode_healthz(monkeypatch):
     from job_scheduler_mcp.config import Settings
@@ -15,6 +16,8 @@ async def test_open_mode_healthz(monkeypatch):
         assert r.status_code == 200
 
 
+@pytest.mark.req("REQ-17")
+@pytest.mark.req("REQ-18")
 @pytest.mark.anyio
 async def test_bearer_required_for_results(monkeypatch):
     from job_scheduler_mcp.config import Settings
@@ -34,6 +37,7 @@ async def test_bearer_required_for_results(monkeypatch):
         assert r.status_code != 401
 
 
+@pytest.mark.req("REQ-17")
 @pytest.mark.anyio
 async def test_healthz_not_auth_gated(monkeypatch):
     from job_scheduler_mcp.config import Settings

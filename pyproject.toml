@@ -29,6 +29,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 "testpaths" = ["tests"]
 "addopts" = "-q"
+markers = [
+    "req(id): gherkin requirement id (e.g. REQ-05) — test implements a scenario in requirements/*.feature",
+]
 
 [tool.coverage.run]
 source = ["src/job_scheduler_mcp"]

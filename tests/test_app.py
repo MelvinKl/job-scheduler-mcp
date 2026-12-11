@@ -14,6 +14,7 @@ def _isolate(monkeypatch, **env):
         monkeypatch.setenv(k, str(v))
 
 
+@pytest.mark.req("REQ-14")
 @pytest.mark.anyio
 async def test_healthz(monkeypatch):
     from job_scheduler_mcp.config import Settings
@@ -30,6 +31,7 @@ async def test_healthz(monkeypatch):
         assert body["status"] == "ok"
 
 
+@pytest.mark.req("REQ-14")
 @pytest.mark.anyio
 async def test_metrics(monkeypatch):
     from job_scheduler_mcp.config import Settings

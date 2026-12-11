@@ -25,6 +25,8 @@ def _tools(settings, client):
     return register_tools(fresh2, ctx)
 
 
+@pytest.mark.req("REQ-12")
+@pytest.mark.req("REQ-07")
 @pytest.mark.anyio
 async def test_get_job_one_shot_with_result_annotation(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -40,6 +42,7 @@ async def test_get_job_one_shot_with_result_annotation(fake_env, monkeypatch):
     assert out["result"]["result"]["exit"] == 0
 
 
+@pytest.mark.req("REQ-01")
 @pytest.mark.anyio
 async def test_list_jobs_filter_and_pagination(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -58,6 +61,7 @@ async def test_list_jobs_filter_and_pagination(fake_env, monkeypatch):
     assert len(out["jobs"]) == 5
 
 
+@pytest.mark.req("REQ-12")
 @pytest.mark.anyio
 async def test_get_run_for_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -74,6 +78,7 @@ async def test_get_run_for_job(fake_env, monkeypatch):
     assert out["job_name"] == "run-test"
 
 
+@pytest.mark.req("REQ-11")
 @pytest.mark.anyio
 async def test_delete_one_shot_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -89,6 +94,8 @@ async def test_delete_one_shot_job(fake_env, monkeypatch):
         await client.get_job("to-delete")
 
 
+@pytest.mark.req("REQ-09")
+@pytest.mark.req("REQ-16")
 @pytest.mark.anyio
 async def test_trigger_cron_creates_manual_child_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -105,6 +112,7 @@ async def test_trigger_cron_creates_manual_child_job(fake_env, monkeypatch):
     assert len(runs) >= 1
 
 
+@pytest.mark.req("REQ-10")
 @pytest.mark.anyio
 async def test_pause_and_resume_cron(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -140,6 +148,7 @@ async def test_invalid_id_rejected(fake_env, monkeypatch):
             await tools[tool](**args)
 
 
+@pytest.mark.req("REQ-05")
 @pytest.mark.anyio
 async def test_mcp_steps_in_payload_rejected_by_guard(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -153,6 +162,7 @@ async def test_mcp_steps_in_payload_rejected_by_guard(fake_env, monkeypatch):
         )
 
 
+@pytest.mark.req("REQ-13")
 @pytest.mark.anyio
 async def test_overview_includes_scheduler_info(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -163,6 +173,7 @@ async def test_overview_includes_scheduler_info(fake_env, monkeypatch):
     assert out["scheduler"]["enabled"] is False
 
 
+@pytest.mark.req("REQ-12")
 @pytest.mark.anyio
 async def test_get_run_unknown_raises(fake_env, monkeypatch):
     settings = _env(monkeypatch)

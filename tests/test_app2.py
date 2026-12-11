@@ -15,6 +15,7 @@ def _isolate(monkeypatch, **env):
         monkeypatch.setenv(k, str(v))
 
 
+@pytest.mark.req("REQ-14")
 @pytest.mark.anyio
 async def test_readyz_503_on_bad_namespace(monkeypatch):
     from job_scheduler_mcp.config import Settings
@@ -27,6 +28,8 @@ async def test_readyz_503_on_bad_namespace(monkeypatch):
         assert r.status_code == 503
 
 
+@pytest.mark.req("REQ-07")
+@pytest.mark.req("REQ-18")
 @pytest.mark.anyio
 async def test_results_endpoint_via_http(fake_env, monkeypatch):
     from job_scheduler_mcp.config import Settings
@@ -55,6 +58,7 @@ async def test_results_endpoint_via_http(fake_env, monkeypatch):
             assert r.json()["recorded"] is True
 
 
+@pytest.mark.req("REQ-14")
 @pytest.mark.anyio
 async def test_metrics_disabled(monkeypatch):
     from job_scheduler_mcp.config import Settings

@@ -21,6 +21,7 @@ def _tools(settings, client):
     return register_tools(FastMCP("t3"), ToolContext(settings, client))
 
 
+@pytest.mark.req("REQ-12")
 @pytest.mark.anyio
 async def test_cron_get_with_recent_runs_and_manual_flag(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -39,6 +40,7 @@ async def test_cron_get_with_recent_runs_and_manual_flag(fake_env, monkeypatch):
     assert out["recent_runs"][0]["manual"] is True
 
 
+@pytest.mark.req("REQ-01")
 @pytest.mark.anyio
 async def test_list_jobs_exclude_finished_filter(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -57,6 +59,7 @@ async def test_list_jobs_exclude_finished_filter(fake_env, monkeypatch):
     assert "finished-cron" in names2
 
 
+@pytest.mark.req("REQ-04")
 @pytest.mark.anyio
 async def test_cron_suspend_option_creates_paused(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -73,6 +76,7 @@ async def test_cron_suspend_option_creates_paused(fake_env, monkeypatch):
     assert cron.spec.suspend is True
 
 
+@pytest.mark.req("REQ-13")
 @pytest.mark.anyio
 async def test_overview_due_soon_lists_scheduled_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -88,6 +92,7 @@ async def test_overview_due_soon_lists_scheduled_job(fake_env, monkeypatch):
     assert any(j.get("id") == "job/due-soon-job" for j in out["due_soon"])
 
 
+@pytest.mark.req("REQ-12")
 @pytest.mark.anyio
 async def test_list_runs_with_status_filter(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -104,6 +109,7 @@ async def test_list_runs_with_status_filter(fake_env, monkeypatch):
     assert isinstance(out["runs"], list)
 
 
+@pytest.mark.req("REQ-12")
 @pytest.mark.anyio
 async def test_cron_paused_get_job(fake_env, monkeypatch):
     settings = _env(monkeypatch)

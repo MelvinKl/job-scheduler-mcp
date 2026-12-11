@@ -29,6 +29,8 @@ def _seed_job(settings, client, name="results-seed"):
     return client.create_job(job)
 
 
+@pytest.mark.req("REQ-07")
+@pytest.mark.req("REQ-18")
 @pytest.mark.anyio
 async def test_record_result_success(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -47,6 +49,7 @@ async def test_record_result_success(fake_env, monkeypatch):
     assert resp.get("truncated") is False
 
 
+@pytest.mark.req("REQ-18")
 @pytest.mark.anyio
 async def test_namespace_mismatch(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -60,6 +63,7 @@ async def test_namespace_mismatch(fake_env, monkeypatch):
     assert status == 403
 
 
+@pytest.mark.req("REQ-18")
 @pytest.mark.anyio
 async def test_missing_job_404(fake_env, monkeypatch):
     settings = _env(monkeypatch)
@@ -71,6 +75,7 @@ async def test_missing_job_404(fake_env, monkeypatch):
     assert status == 404
 
 
+@pytest.mark.req("REQ-18")
 @pytest.mark.anyio
 async def test_not_managed_job_403(fake_env, monkeypatch):
     """A pod created directly (no managed labels) must not be annotated."""
@@ -93,6 +98,8 @@ async def test_not_managed_job_403(fake_env, monkeypatch):
     assert status == 403
 
 
+@pytest.mark.req("REQ-07")
+@pytest.mark.req("REQ-18")
 @pytest.mark.anyio
 async def test_truncation_path(fake_env, monkeypatch):
     settings = _env(monkeypatch, RESULT_ANNOTATION_CAP="500")
@@ -106,6 +113,7 @@ async def test_truncation_path(fake_env, monkeypatch):
     assert resp["truncated"] is True
 
 
+@pytest.mark.req("REQ-07")
 def test_truncate_result_unit():
     result = {"exit": 0, "steps": [{"index": 0, "body": "y" * 5000}]}
     out, truncated = truncate_result(result, 500)

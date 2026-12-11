@@ -35,6 +35,8 @@ def make_valid(name, trigger_type, at=None, cron=None, timezone=None, **kwargs):
         os.environ.update(old)
 
 
+@pytest.mark.req("REQ-03")
+@pytest.mark.req("REQ-16")
 def test_build_job_suspended_at():
     at = datetime.now(timezone.utc) + timedelta(hours=2)
     settings, v = make_valid("at-test", "at", at=at)
@@ -53,12 +55,16 @@ def test_build_job_suspended_at():
     assert spec["steps"][0]["url"] == "http://example.com/x"
 
 
+@pytest.mark.req("REQ-02")
+@pytest.mark.req("REQ-16")
 def test_build_job_now_not_suspended():
     settings, v = make_valid("now-test", "now")
     job = build_job(settings, v)
     assert job.spec.suspend is False
 
 
+@pytest.mark.req("REQ-04")
+@pytest.mark.req("REQ-16")
 def test_build_cron_structure():
     settings, v = make_valid("cron-test", "cron", cron="0 0 * * *")
     cron = build_cron(settings, v)
@@ -71,6 +77,7 @@ def test_build_cron_structure():
     assert cron.spec.job_template.spec.template.spec.containers[0].image == "runner:1"
 
 
+@pytest.mark.req("REQ-04")
 def test_build_cron_options_ttl_backoff():
     settings, v = make_valid("cron-test-2", "cron", cron="*/5 * * * *",
                                   options=JobOptions(ttl_seconds=1000, backoff_limit=5, backoff_limit_seconds=30))
@@ -80,6 +87,8 @@ def test_build_cron_options_ttl_backoff():
     assert cron.spec.job_template.spec.active_deadline_seconds is None
 
 
+@pytest.mark.req("REQ-09")
+@pytest.mark.req("REQ-16")
 def test_build_manual_run_job_marked_manual():
     settings, v = make_valid("cron-test-3", "cron", cron="0 0 * * *")
     cron = build_cron(settings, v)
@@ -90,6 +99,7 @@ def test_build_manual_run_job_marked_manual():
     assert manual.metadata.labels[TRIGGER_LABEL] == "cron"
 
 
+@pytest.mark.req("REQ-04")
 def test_convert_cron_aliases():
     assert convert_cron("@daily") == "0 0 * * *"
     assert convert_cron("@hourly") == "0 * * * *"
@@ -98,6 +108,7 @@ def test_convert_cron_aliases():
     assert convert_cron("@yearly") == "0 0 1 1 *"
 
 
+@pytest.mark.req("REQ-04")
 def test_cron_validation_rejects_bad_schedule():
     with pytest.raises(Exception):
         convert_cron("99 99 * * *")

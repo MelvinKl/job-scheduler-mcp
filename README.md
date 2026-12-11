@@ -48,6 +48,8 @@ helm template job-scheduler chart/ -n job-scheduler   # renders SA/Role/RoleBind
 
 `chart/values.yaml` is the full reference (images, runner image, replica count, service, ingress, auth token, config block → upper-snake env keys, resources, probes).
 
-## Design docs
+## Architecture & requirements
 
-The full architecture, state model, configuration reference and Jira-style ticket board are in [PLAN.md](PLAN.md) (tickets #1–#11; epic #12).
+- **Architecture (arc42)** — [docs/](docs/) (one file per chapter, including introduction/goals, building-block view, runtime view, deployment view, decisions, quality requirements, risks).
+- **Requirements (gherkin)** — [requirements/](requirements/) — each scenario tagged `@REQ-NN`; every requirement has at least one test (`@pytest.mark.req("REQ-NN")`), and `tests/test_requirements_linkage.py` proves the link.
+- The full design, state model, configuration reference and Jira-style ticket board are in [PLAN.md](PLAN.md) (tickets #1–#11; epic #12).
