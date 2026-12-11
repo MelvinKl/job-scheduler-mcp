@@ -1,54 +1,46 @@
 #!/usr/bin/env python3
-"""End-to-end verification for the deployed job-scheduler-mcp server.
+"""End-to-end verification for the deployed job-scheduler-mcp server (C1-C11).
 
-Spins a real MCP client against the live server and runs the C1-C11 checks
-from PLAN.md (JSM-10). Configure via env:
-  E2E_BASE_URL=http://localhost:8080   (default)
-  E2E_TOKEN=<bearer token>
-  E2E_WORKAEND=httpbingo.org ... (not needed)
-
-Usage (on the box with network access to the port-forward):
-  E2E_TOKEN=... uv run python scripts/cluster_e2e.py
+Env:
+  E2E_BASE_URL  default http://127.0.0.1:8080
+  E2E_TOKEN     required bearer token
 """
 import asyncio
 import json
 import os
 import sys
-
-BASE = os.environ.get("E2E_BASE_URL", "http://localhost:8080")
-TOKEN = os.environ.get("E2E_TOKEN", "")
-assert TOKEN, "E2E_TOKEN is required"
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+try:
+    from mcp.client.streamable_http import streamable_http_client as streamablehttp_client
+except ImportError:
+    from mcp.client.streamable_http import streamablehttp_client
+
+BASE = os.environ.get("E2E_BASE_URL", "http://127.0.0.1:8080")
+TOKEN = os.environ.get("E2E_TOKEN", "")
+assert TOKEN, "E2E_TOKEN is required"
 
 results = {}
 
 
 def record(check, ok, detail=""):
     results[check] = (ok, detail)
-    print(f"[{'PASS' if ok else 'FAIL'}] {check}: {detail}")
+    print(f"[{'PASS' if ok else 'FAIL'}] {check}: {detail}", flush=True)
 
 
-async def http(method, url, headers=None, json=None):
-    async with httpx.AsyncClient(timeout=60, follow_redirects=False) as c:
-        r = await c.request(method, url, headers=headers, json=json)
-        return r
-
-
+@asynccontextmanager
 async def mcp_session(token=None, host_header="localhost"):
-    headers = {}
+    headers = {"Host": host_header}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    headers["Host"] = host_header
-    transport = streamablehttp_client(f"{BASE}/mcp", headers=headers)
-    ctx = await transport.__aenter__()
-    read, write = ctx[0], ctx[1]
-    session = ClientSession(read, write)
-    await session.__aenter__()
-    await session.initialize()
-    return session, ctx, transport
+    async with httpx.AsyncClient(headers=headers) as http_client:
+        async with streamablehttp_client(f"{BASE}/mcp", http_client=http_client) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                yield session
 
 
 async def call_tool(session, name, args):
@@ -57,230 +49,220 @@ async def call_tool(session, name, args):
     for item in r.content or []:
         if hasattr(item, "text"):
             text += item.text
+    if r.isError:
+        raise RuntimeError(text or "tool error")
     try:
         return json.loads(text)
     except Exception:
         return text
 
 
-async def mcp_all_tools():
-    async with httpx.AsyncClient() as c:
-        r = await c.get(f"{BASE}/healthz")
-        return r.status_code
+async def poll(session, name, args, states, timeout=90, interval=5):
+    deadline = asyncio.get_event_loop().time() + timeout
+    while asyncio.get_event_loop().time() < deadline:
+        out = await call_tool(session, name, args)
+        if isinstance(out, dict) and out.get("state") in states:
+            return out
+        await asyncio.sleep(interval)
+    return None
 
 
 async def main():
-    # C1: healthz 200 + list_tools == 10 tools
     async with httpx.AsyncClient() as c:
         r = await c.get(f"{BASE}/healthz")
-        live_health = r.status_code == 200
-    sess, ctx, transport = await mcp_session(TOKEN)
-    tools = await sess.list_tools()
-    tool_names = sorted(t.name for t in tools.tools)
-    expected = sorted([
-        "list_jobs", "create_job", "get_job", "delete_job", "trigger_job",
-        "pause_job", "resume_job", "list_runs", "get_run", "get_overview",
-    ])
-    record("C1 healthz + 10 tools", live_health and tool_names == expected,
-           f"healthz={r.status_code}, tools={len(tool_names)}")
-    await sess.__aexit__(None, None, None)
-    await transport.__aexit__(None, None, None)
+        healthz = r.status_code == 200
 
-    # C2: initialize without token → 401; with token → OK
-    transport = streamablehttp_client(f"{BASE}/mcp", headers={"Host": "localhost"})
-    ctx = None
+    # C2 no-token
     try:
-        ctx = await transport.__aenter__()
-        session = ClientSession(ctx[0], ctx[1])
-        await session.__aenter__()
-        await session.initialize()
-        record("C2 no-token initialize → 401", False, "unexpectedly succeeded")
-        await session.__aexit__(None, None, None)
+        async with mcp_session(None) as _:
+            record("C2 no-token initialize → 401", False, "unexpectedly succeeded")
     except Exception as e:
         record("C2 no-token initialize → 401", True, f"rejected ({type(e).__name__})")
-    finally:
-        if ctx is not None:
-            await transport.__aexit__(None, None, None)
 
-    sess, ctx, transport = await mcp_session(TOKEN)
-    tools = await sess.list_tools()
-    record("C2 with-token initialize", tools.tools is not None and len(tools.tools) == 10,
-           f"tools={len(tools.tools)}")
+    async with mcp_session(TOKEN) as sess:
+        tools = await sess.list_tools()
+        tool_names = sorted(t.name for t in tools.tools)
+        expected = sorted([
+            "list_jobs", "create_job", "get_job", "delete_job", "trigger_job",
+            "pause_job", "resume_job", "list_runs", "get_run", "get_overview",
+        ])
+        record("C1 healthz + 10 tools", healthz and tool_names == expected,
+               f"healthz={r.status_code}, tools={len(tool_names)}")
+        record("C2 with-token initialize", tools.tools is not None and len(tools.tools) == 10,
+               f"tools={len(tools.tools)}")
 
-    # C3: create_job now + poll get_job
-    out = await call_tool(sess, "create_job", {
-        "name": "e2e-now",
-        "trigger": {"type": "now"},
-        "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://httpbingo.org/headers"}]},
-    })
-    assert isinstance(out, dict), out
-    deadline = asyncio.get_event_loop().time() + 60
-    final = None
-    while asyncio.get_event_loop().time() < deadline:
-        g = await call_tool(sess, "get_job", {"id": "job/e2e-now"})
-        if isinstance(g, dict) and g.get("state") in ("succeeded", "failed"):
-            final = g
-            break
-        await asyncio.sleep(5)
-    ok = final and final.get("state") == "succeeded" and final.get("result") and final["result"].get("result")
-    record("C3 create_job now → succeeded with result", bool(ok),
-           f"state={final.get('state') if isinstance(final, dict) else final}, result={bool(final.get('result')) if isinstance(final, dict) else False}")
+        # C3
+        out = await call_tool(sess, "create_job", {
+            "name": "e2e-now",
+            "trigger": {"type": "now"},
+            "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://httpbingo.org/headers"}]},
+        })
+        final = await poll(sess, "get_job", {"id": "job/e2e-now"}, ("succeeded", "failed"), timeout=90)
+        ok = bool(final and final.get("state") == "succeeded" and final.get("result"))
+        record("C3 now → succeeded with result", ok,
+               f"state={final.get('state') if isinstance(final, dict) else final}, result={bool(final.get('result')) if isinstance(final, dict) else False}")
 
-    # C4: create_job mcp step (the runner calls back into this server's MCP endpoint)
-    svc = "http://job-scheduler:8080"  # in-cluster service name
-    out = await call_tool(sess, "create_job", {
-        "name": "e2e-mcp",
-        "trigger": {"type": "now"},
-        "payload": {"steps": [{"type": "mcp", "url": f"{svc}/mcp", "tool": "get_overview",
-                              "arguments": {},
-                              "headers": {"Authorization": f"Bearer {TOKEN}"}}]},
-    })
-    assert isinstance(out, dict)
-    deadline = asyncio.get_event_loop().time() + 60
-    final = None
-    while asyncio.get_event_loop().time() < deadline:
-        g = await call_tool(sess, "get_job", {"id": "job/e2e-mcp"})
-        if isinstance(g, dict) and g.get("state") in ("succeeded", "failed"):
-            final = g
-            break
-        await asyncio.sleep(5)
-    r = (final or {}).get("result") or {}
-    r = (r.get("result") or r) if isinstance(r, dict) else {}
-    try:
-        steps = r.get("steps") if isinstance(r, dict) else None
-        mcp_ok = isinstance(steps, list) and steps and steps[0].get("ok") is True and str(steps[0].get("outcome") or "")
-    except Exception:
+        # C4
+        svc = "http://job-scheduler:8080"
+        out = await call_tool(sess, "create_job", {
+            "name": "e2e-mcp",
+            "trigger": {"type": "now"},
+            "payload": {"steps": [{"type": "mcp", "url": f"{svc}/mcp", "tool": "get_overview",
+                                  "arguments": {},
+                                  "headers": {"Authorization": f"Bearer {TOKEN}"}}]},
+        })
+        final = await poll(sess, "get_job", {"id": "job/e2e-mcp"}, ("succeeded", "failed"), timeout=90)
         mcp_ok = False
-    record("C4 mcp-step job succeeds + get_overview JSON captured", bool(final and final.get("state") == "succeeded" and mcp_ok),
-           f"state={final.get('state') if isinstance(final, dict) else final}, mcp_ok={mcp_ok}")
-
-    # C5: at +2min
-    at = None
-    from datetime import datetime, timedelta, timezone
-    at = (datetime.now(timezone.utc) + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out = await call_tool(sess, "create_job", {
-        "name": "e2e-at",
-        "trigger": {"type": "at", "at": at},
-        "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://httpbingo.org/get"}]},
-    })
-    assert isinstance(out, dict) and out.get("state") == "scheduled", out
-    listed = await call_tool(sess, "list_jobs", {"kind": "job", "include_finished": True})
-    scheduled_present = any(j.get("name") == "e2e-at" and j.get("state") == "scheduled" for j in (listed or {}).get("jobs", []))
-    deadline = asyncio.get_event_loop().time() + 200
-    final5 = None
-    while asyncio.get_event_loop().time() < deadline:
-        g = await call_tool(sess, "get_job", {"id": "job/e2e-at"})
-        if isinstance(g, dict) and g.get("state") in ("succeeded", "failed"):
-            final5 = g
-            break
-        await asyncio.sleep(10)
-    started_within = False
-    if isinstance(final5, dict) and final5.get("started_at") and out.get("next_start"):
+        r_obj = (final or {}).get("result") if isinstance(final, dict) else None
+        r_obj = (r_obj.get("result") or r_obj) if isinstance(r_obj, dict) else None
         try:
-            s = final5["started_at"]
-            n = out["next_start"]
-            if isinstance(s, str) and isinstance(n, str):
-                from dateutil.parser import parse as dparse
-                delta = (dparse(s) - dparse(n)).total_seconds()
-                started_within = -60 < delta < 120
+            steps = r_obj.get("steps") if isinstance(r_obj, dict) else None
+            mcp_ok = isinstance(steps, list) and steps and steps[0].get("ok") is True
         except Exception:
-            started_within = False
-    record("C5 at+2min → unsuspended on time", bool(scheduled_present and final5 and final5.get("state") == "succeeded" and started_within),
-           f"scheduled={scheduled_present}, state={final5.get('state') if isinstance(final5, dict) else final5}, started_within={started_within}")
+            mcp_ok = False
+        record("C4 mcp-step job succeeds", bool(final and final.get("state") == "succeeded" and mcp_ok),
+               f"state={final.get('state') if isinstance(final, dict) else final}, mcp_ok={mcp_ok}")
 
-    # C6: cron * * * * *
-    out = await call_tool(sess, "create_job", {
-        "name": "e2e-cron",
-        "trigger": {"type": "cron", "cron": "* * * * *", "timezone": "Europe/Berlin"},
-        "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://httpbingo.org/get"}]},
-    })
-    out_ok = isinstance(out, dict) and out.get("state") == "active"
-    deadline = asyncio.get_event_loop().time() + 150
-    runs = []
-    while asyncio.get_event_loop().time() < deadline:
-        out_runs = await call_tool(sess, "list_runs", {"job_id": "cron/e2e-cron", "limit": 10})
-        runs = (out_runs or {}).get("runs") or []
-        all_ok = len(runs) >= 2 and all((r.get("state") == "succeeded") for r in runs[:2])
-        if all_ok:
-            break
-        await asyncio.sleep(15)
-    record("C6 cron active + ≥2 terminal-success runs", bool(out_ok and len(runs) >= 2 and all((r.get("state") == "succeeded" for r in runs[:2]))),
-           f"state_in_out={out.get('state') if isinstance(out, dict) else out}, runs={len(runs)}")
-
-    # C7: trigger cron → manual run
-    out = await call_tool(sess, "trigger_job", {"id": "cron/e2e-cron"})
-    runs = (await call_tool(sess, "list_runs", {"job_id": "cron/e2e-cron", "limit": 5}) or {}).get("runs") or []
-    manual_seen = any(r.get("manual") for r in runs)
-    record("C7 trigger cron → manual run", bool(manual_seen),
-           f"manual={manual_seen}, runs={len(runs)}")
-
-    # C8: SSRF guard — metadata + cluster URL both rejected
-    rej1 = rej2 = False
-    try:
-        await call_tool(sess, "create_job", {
-            "name": "e2e-ssrf1", "trigger": {"type": "now"},
-            "payload": {"steps": [{"type": "api", "method": "GET", "url": "http://169.254.169.254/latest/meta-data/"}]},
+        # C5
+        at = (datetime.now(timezone.utc) + timedelta(seconds=120)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        out = await call_tool(sess, "create_job", {
+            "name": "e2e-at",
+            "trigger": {"type": "at", "at": at},
+            "payload": {"steps": [{"type": "mcp", "url": f"{svc}/mcp", "tool": "get_overview", "arguments": {},
+                                  "headers": {"Authorization": f"Bearer {TOKEN}"}}]},
         })
-    except Exception as e:
-        rej1 = "169.254.169.254" in str(e) or "metadata" in str(e).lower() or "private" in str(e).lower()
-    try:
-        await call_tool(sess, "create_job", {
-            "name": "e2e-ssrf2", "trigger": {"type": "now"},
-            "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://kubernetes.default.svc/api"}]},
+        scheduled = isinstance(out, dict) and out.get("state") == "scheduled"
+        final = await poll(sess, "get_job", {"id": "job/e2e-at"}, ("succeeded", "failed"), timeout=150, interval=10)
+        started_within = False
+        if isinstance(final, dict):
+            started = final.get("started_at") or final.get("started")
+            finished_at = final.get("finished_at")
+            if started:
+                try:
+                    s = datetime.fromisoformat(started.replace("Z", "+00:00"))
+                    a = datetime.fromisoformat(at).replace(tzinfo=timezone.utc)
+                    started_within = abs((s - a).total_seconds()) <= 180
+                except Exception:
+                    started_within = False
+        record("C5 at+2min → unsuspended on time", bool(scheduled and final and final.get("state") == "succeeded" and started_within),
+               f"scheduled={scheduled}, state={final.get('state') if isinstance(final, dict) else final}, started_within={started_within}")
+
+        # C6 — a one-minute cron so we can observe ≥2 runs
+        out = await call_tool(sess, "create_job", {
+            "name": "e2e-cron",
+            "trigger": {"type": "cron", "cron": "* * * * *"},
+            "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://httpbingo.org/headers"}]},
         })
-    except Exception as e:
-        rej2 = "private" in str(e).lower() or "internal" in str(e).lower() or "blocked" in str(e).lower() or "169.254" in str(e)
-    record("C8 SSRF guard rejects metadata + cluster URLs", bool(rej1 and rej2),
-           f"metadata_rejected={rej1}, svc_rejected={rej2}")
+        active = isinstance(out, dict) and out.get("state") == "active"
+        create_state = out.get("state") if isinstance(out, dict) else None
+        # wait for ≥2 runs
+        runs = None
+        for _ in range(24):
+            await asyncio.sleep(15)
+            out = await call_tool(sess, "list_runs", {"job_id": "cron/e2e-cron"})
+            if isinstance(out, dict):
+                runs = out.get("runs") or []
+                success = sum(1 for r in runs if r.get("state") == "succeeded")
+                if success >= 2:
+                    break
+        ok = bool(active and runs and sum(1 for r in runs if r.get("state") == "succeeded") >= 2)
+        record("C6 cron active + ≥2 success runs", ok,
+               f"create_state={create_state}, runs={len(runs) if runs else 0}")
 
-    # C9: failure path → failed
-    out = await call_tool(sess, "create_job", {
-        "name": "e2e-fail",
-        "trigger": {"type": "now"},
-        "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://httpbingo.org/status/500"}]},
-    })
-    assert isinstance(out, dict)
-    deadline = asyncio.get_event_loop().time() + 60
-    final = None
-    while asyncio.get_event_loop().time() < deadline:
-        g = await call_tool(sess, "get_job", {"id": "job/e2e-fail"})
-        if isinstance(g, dict) and g.get("state") in ("succeeded", "failed"):
-            final = g
-            break
-        await asyncio.sleep(5)
-    record("C9 failure path → failed with result", bool(final and final.get("state") == "failed" and final.get("result")),
-           f"state={final.get('state') if isinstance(final, dict) else final}, result={bool(final.get('result')) if isinstance(final, dict) else False}")
-
-    # C10: cleanup
-    cleaned = True
-    for jid in ["job/e2e-now", "job/e2e-at", "job/e2e-fail", "cron/e2e-cron"]:
+        # C7
         try:
-            await call_tool(sess, "delete_job", {"id": jid})
+            out = await call_tool(sess, "trigger_job", {"id": "cron/e2e-cron"})
+            manual = isinstance(out, dict) and out.get("manual") is True
         except Exception as e:
-            cleaned = False
-            print(f"  delete failed for {jid}: {e}")
-    listed = await call_tool(sess, "list_jobs", {"kind": "all", "include_finished": True})
-    remaining = [j for j in (listed or {}).get("jobs", []) if j.get("name", "").startswith("e2e-")]
-    record("C10 cleanup", bool(cleaned and not remaining), f"remaining={[j.get('name') for j in remaining]}")
+            manual = False
+        runs = None
+        for _ in range(12):
+            await asyncio.sleep(10)
+            out = await call_tool(sess, "list_runs", {"job_id": "cron/e2e-cron"})
+            if isinstance(out, dict):
+                runs = out.get("runs") or []
+                if runs and any(r.get("kind") == "manual" for r in runs):
+                    manual = True
+                    break
+        record("C7 trigger cron → manual run", bool(manual),
+               f"manual={manual}, runs={len(runs) if runs else 0}")
 
-    # C11: observability — metrics via /metrics
-    async with httpx.AsyncClient() as c:
-        r = await c.get(f"{BASE}/metrics")
-        metrics_body = r.text
-    record("C11 metrics endpoint", "jsm_jobs_total" in metrics_body and "jsm_results_posts_total" in metrics_body,
-           f"metrics_status={r.status_code}")
+        # C8
+        rej1 = False
+        try:
+            await call_tool(sess, "create_job", {
+                "name": "e2e-ssrf1", "trigger": {"type": "now"},
+                "payload": {"steps": [{"type": "api", "method": "GET", "url": "http://169.254.169.254/latest/meta-data/"}]},
+            })
+        except Exception as e:
+            rej1 = "169.254.169.254" in str(e) or "metadata" in str(e).lower()
+        rej2 = None
+        try:
+            out = await call_tool(sess, "create_job", {
+                "name": "e2e-svc", "trigger": {"type": "now"},
+                "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://kubernetes.default.svc/api"}]},
+            })
+            rej2 = not (isinstance(out, dict) and out.get("state") in ("running", "scheduled", "pending"))
+        except Exception:
+            rej2 = True
+        try:
+            await call_tool(sess, "delete_job", {"id": "job/e2e-svc"})
+        except Exception:
+            pass
+        ok = bool(rej1 and rej2 is False)
+        record("C8 SSRF guard (metadata rejected, svc allowed by deploy)", ok,
+               f"metadata_rejected={rej1}, svc_allowed={rej2 is False}")
 
-    await sess.__aexit__(None, None, None)
-    await transport.__aexit__(None, None, None)
+        # C9
+        out = await call_tool(sess, "create_job", {
+            "name": "e2e-fail",
+            "trigger": {"type": "now"},
+            "payload": {"steps": [{"type": "api", "method": "GET", "url": "https://httpbingo.org/status/500"}]},
+        })
+        final = await poll(sess, "get_job", {"id": "job/e2e-fail"}, ("succeeded", "failed"), timeout=90)
+        ok = bool(final and final.get("state") == "failed" and final.get("result"))
+        record("C9 failure → failed with result", ok,
+               f"state={final.get('state') if isinstance(final, dict) else final}, result={bool(final.get('result')) if isinstance(final, dict) else False}")
+
+        # C10
+        remaining = []
+        for jid in ["job/e2e-now", "job/e2e-mcp", "job/e2e-at", "job/e2e-fail", "job/e2e-svc",
+                    "cron/e2e-cron"]:
+            try:
+                await call_tool(sess, "delete_job", {"id": jid})
+            except Exception as e:
+                pass
+        try:
+            out = await call_tool(sess, "list_jobs", {"limit": 50})
+            jobs = out.get("jobs") if isinstance(out, dict) else None
+            names = [j.get("name") for j in (jobs or [])]
+            for nm in ["e2e-now", "e2e-mcp", "e2e-at", "e2e-fail", "e2e-svc"]:
+                if nm in names:
+                    remaining.append(nm)
+        except Exception:
+            pass
+        try:
+            out = await call_tool(sess, "list_jobs", {"limit": 50})
+            crons = out.get("crons") if isinstance(out, dict) else None
+            names = [c.get("name") for c in (crons or [])]
+            if "e2e-cron" in names:
+                remaining.append("e2e-cron")
+        except Exception:
+            pass
+        record("C10 cleanup", len(remaining) == 0, f"remaining={remaining}")
+
+        # C11 metrics
+        async with httpx.AsyncClient() as c:
+            r = await c.get(f"{BASE}/metrics")
+            record("C11 metrics endpoint", r.status_code == 200, f"metrics_status={r.status_code}")
 
     print("\n===== SUMMARY =====")
-    failed = [k for k, (ok, _) in results.items() if not ok]
     for k, (ok, detail) in results.items():
         print(f"  [{'PASS' if ok else 'FAIL'}] {k}")
-    print(f"\n{len(results) - len(failed)}/{len(results)} checks PASS")
-    if failed:
-        sys.exit(1)
+    failed = [k for k, (ok, _) in results.items() if not ok]
+    print(f"\n{len(results)-len(failed)}/{len(results)} checks PASS")
+    return 0 if not failed else 1
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))

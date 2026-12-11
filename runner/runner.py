@@ -21,7 +21,10 @@ from datetime import datetime, timezone
 
 import httpx
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+try:
+    from mcp.client.streamable_http import streamable_http_client as streamablehttp_client
+except ImportError:  # older mcp
+    from mcp.client.streamable_http import streamablehttp_client
 
 DEFAULT_STEP_TIMEOUT = 1800.0
 DEFAULT_CAPTURE_MAX_BYTES = 65536
@@ -212,10 +215,11 @@ async def run_api_step(step, max_bytes):
 async def run_mcp_step(step, max_bytes):
     start = time.monotonic()
     try:
-        async with streamablehttp_client(step["url"], headers=step["headers"] or {}) as (r, w, _):
-            async with ClientSession(r, w) as session:
-                await session.initialize()
-                res = await session.call_tool(step["tool"], step["arguments"] or {})
+        async with httpx.AsyncClient(headers=step["headers"] or {}) as http_client:
+            async with streamablehttp_client(step["url"], http_client=http_client) as (r, w, _):
+                async with ClientSession(r, w) as session:
+                    await session.initialize()
+                    res = await session.call_tool(step["tool"], step["arguments"] or {})
         duration_ms = int((time.monotonic() - start) * 1000)
         is_error = bool(res.isError)
         if res.structuredContent is not None:

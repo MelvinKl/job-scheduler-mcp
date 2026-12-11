@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     K8S_API_TOKEN: str = ""
     MCP_HTTP_HOST: str = "0.0.0.0"
     MCP_HTTP_PORT: int = 8080
-    MCP_ALLOWED_HOSTS: str = "localhost:*, 127.0.0.1:*, [::1]:*"
+    MCP_ALLOWED_HOSTS: str = "localhost, localhost:*, 127.0.0.1, 127.0.0.1:*, [::1], [::1]:*"
     MCP_AUTH_TOKEN: str = ""
     SERVER_TIMEZONE: str = "UTC"
     CRON_TIMEZONE_SUPPORTED: bool = True

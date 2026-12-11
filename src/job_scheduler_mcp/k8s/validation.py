@@ -109,13 +109,21 @@ def validate_url(url: str, settings: Settings) -> None:
     # IP-literal guard
     try:
         ip = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        ip = None
+    if ip is not None:
+        # cloud metadata endpoint is never allowed, even for private nets
+        if ip == ipaddress.IPv4Address("169.254.169.254"):
+            raise ValueError(f"URL host {host!r} is the cloud metadata endpoint — always blocked")
+        try:
+            v4 = ip.ipv4_mapped  # only present on v6 addresses
+            if v4 and v4 == ipaddress.IPv4Address("169.254.169.254"):
+                raise ValueError(f"URL host {host!r} is the cloud metadata endpoint — always blocked")
+        except AttributeError:
+            pass
         blocked = _is_blocked_ip(ip)
         if blocked and not settings.ALLOW_PRIVATE_NETS:
             raise ValueError(f"URL host {host!r} is in blocked range {blocked} — set ALLOW_PRIVATE_NETS=true to allow private targets")
-    except ValueError as e:
-        if "blocked range" in str(e):
-            raise
-        # not an IP literal — hostname; fall through
     # allowlist
     allowed = settings.allowed_hosts_list
     if allowed:
@@ -175,7 +183,10 @@ def validate_definition(settings: Settings, d: JobDefinition) -> ValidatedDefini
         raise ValidationError("payload must contain at least one step")
     # step URL guard + payload sizing
     for step in d.payload.steps:
-        validate_url(step.url, settings)
+        try:
+            validate_url(step.url, settings)
+        except ValueError as e:
+            raise ValidationError(str(e))
         if step.timeout_seconds is not None and step.timeout_seconds > settings.MAX_STEP_TIMEOUT_SECONDS:
             raise ValidationError(f"step timeout {step.timeout_seconds}s exceeds MAX_STEP_TIMEOUT_SECONDS ({settings.MAX_STEP_TIMEOUT_SECONDS})")
 

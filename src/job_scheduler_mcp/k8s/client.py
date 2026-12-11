@@ -111,7 +111,7 @@ class K8sClient:
     async def delete_job(self, name: str):
         api, _ = await self._apis()
         return await self._call(
-            api.delete_namespaced_job(namespace=self.namespace, name=name, propagation_policy="background"),
+            api.delete_namespaced_job(namespace=self.namespace, name=name, propagation_policy="Background"),
             "delete_job")
 
     # ---- cronjobs ----
@@ -158,7 +158,7 @@ class K8sClient:
     async def delete_cron(self, name: str):
         api, _ = await self._apis()
         return await self._call(
-            api.delete_namespaced_cron_job(namespace=self.namespace, name=name, propagation_policy="background"),
+            api.delete_namespaced_cron_job(namespace=self.namespace, name=name, propagation_policy="Background"),
             "delete_cron")
 
     # ---- pods / namespaces ----

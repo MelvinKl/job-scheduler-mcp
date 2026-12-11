@@ -132,7 +132,9 @@ def test_validate_url_private_allowed_when_enabled():
     from job_scheduler_mcp.k8s.validation import validate_url
     settings = _env(ALLOW_PRIVATE_NETS="true")
     validate_url("http://127.0.0.1/", settings)
-    validate_url("http://169.254.169.254/", settings)
+    validate_url("http://10.0.0.5/", settings)
+    with pytest.raises(Exception):
+        validate_url("http://169.254.169.254/", settings)
 
 
 def test_validate_url_invalid_host_syntax():

@@ -9,7 +9,6 @@ from kubernetes_asyncio.client.models.v1_env_var_source import V1EnvVarSource
 from kubernetes_asyncio.client.models.v1_job import V1Job
 from kubernetes_asyncio.client.models.v1_job_spec import V1JobSpec
 from kubernetes_asyncio.client.models.v1_job_template_spec import V1JobTemplateSpec
-from kubernetes_asyncio.client.models.v1_label_selector import V1LabelSelector
 from kubernetes_asyncio.client.models.v1_object_field_selector import V1ObjectFieldSelector
 from kubernetes_asyncio.client.models.v1_object_meta import V1ObjectMeta
 from kubernetes_asyncio.client.models.v1_pod_spec import V1PodSpec
@@ -60,6 +59,7 @@ def _pod_template(settings: Settings, d: ValidatedDefinition, labels: dict[str, 
     container = V1Container(
         name="runner",
         image=settings.RUNNER_IMAGE,
+        image_pull_policy="IfNotPresent",
         env=env,
         resources=V1ResourceRequirements(requests={}, limits={}),
     )
@@ -109,7 +109,6 @@ def build_job(settings: Settings, d: ValidatedDefinition) -> V1Job:
         ttl_seconds_after_finished=_resolve_ttl(settings, d),
         active_deadline_seconds=_resolve_deadline(settings, d),
         template=template,
-        selector=V1LabelSelector(match_labels=labels),
     )
     return V1Job(
         api_version="batch/v1",
@@ -120,7 +119,7 @@ def build_job(settings: Settings, d: ValidatedDefinition) -> V1Job:
 
 
 def build_cron(settings: Settings, d: ValidatedDefinition) -> V1CronJob:
-    labels = managed_labels(d.name, "cron")
+    labels = managed_labels(d.name, "cron", {CRON_LABEL: d.name})
     annotations: dict[str, str] = {SCHEDULE_ANNOTATION: d.cron_schedule or ""}
     if d.description:
         annotations[DESCRIPTION_ANNOTATION] = d.description[:1024]
@@ -131,7 +130,6 @@ def build_cron(settings: Settings, d: ValidatedDefinition) -> V1CronJob:
         ttl_seconds_after_finished=_resolve_ttl(settings, d),
         active_deadline_seconds=_resolve_deadline(settings, d),
         template=template,
-        selector=V1LabelSelector(match_labels=labels),
     )
     job_template = V1JobTemplateSpec(metadata=V1ObjectMeta(labels=labels), spec=job_spec)
     spec = V1CronJobSpec(
@@ -174,11 +172,9 @@ def build_manual_run_job(settings: Settings, cron: V1CronJob, cron_name: str) ->
         ttl_seconds_after_finished=ttl,
         active_deadline_seconds=job_template.spec.active_deadline_seconds,
         template=job_template.spec.template,
-        selector=V1LabelSelector(match_labels=labels),
     )
-    # ensure job template labels match selector
-    template = spec.template
-    template.metadata = V1ObjectMeta(labels=labels)
+    # ensure job template labels match the labels list
+    spec.template.metadata = V1ObjectMeta(labels=labels)
 
     return V1Job(
         api_version="batch/v1",

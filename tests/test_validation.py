@@ -5,7 +5,9 @@ from job_scheduler_mcp.config import Settings
 from job_scheduler_mcp.k8s.models import (
     JobDefinition, JobTrigger, JobOptions, JobPayload, ApiStep,
 )
-from job_scheduler_mcp.k8s.validation import validate_definition, convert_cron
+from job_scheduler_mcp.k8s.validation import validate_definition
+from job_scheduler_mcp.k8s.models import PayloadValidationError as ValidationError
+from job_scheduler_mcp.k8s.validation import convert_cron
 
 
 def base_settings(**overrides):
@@ -68,8 +70,14 @@ def test_s3_guard_rejects_metadata():
 
 def test_private_net_allowed_when_enabled():
     s = base_settings(ALLOW_PRIVATE_NETS="true")
-    v = validate_definition(s, make_def("x", "now", None, None, url="http://169.254.169.254/"))
+    v = validate_definition(s, make_def("x", "now", None, None, url="http://10.0.0.5/"))
     assert v.kind == "one_shot"
+
+
+def test_metadata_ip_blocked_even_with_private_nets_enabled():
+    s = base_settings(ALLOW_PRIVATE_NETS="true")
+    with pytest.raises(ValidationError):
+        validate_definition(s, make_def("x", "now", None, None, url="http://169.254.169.254/"))
 
 
 def test_allowlist():
