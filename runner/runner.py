@@ -180,7 +180,10 @@ def _is_text_type(content_type):
 async def run_api_step(step, max_bytes):
     start = time.monotonic()
     try:
-        async with httpx.AsyncClient(follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            follow_redirects=False,
+            timeout=step.get("timeout_seconds") or _STEP_TIMEOUT_SECONDS,
+        ) as client:
             resp = await client.request(
                 step["method"], step["url"],
                 headers=step["headers"],
@@ -215,7 +218,10 @@ async def run_api_step(step, max_bytes):
 async def run_mcp_step(step, max_bytes):
     start = time.monotonic()
     try:
-        async with httpx.AsyncClient(headers=step["headers"] or {}) as http_client:
+        async with httpx.AsyncClient(
+            headers=step["headers"] or {},
+            timeout=step.get("timeout_seconds") or _STEP_TIMEOUT_SECONDS,
+        ) as http_client:
             async with streamablehttp_client(step["url"], http_client=http_client) as (r, w, _):
                 async with ClientSession(r, w) as session:
                     await session.initialize()
