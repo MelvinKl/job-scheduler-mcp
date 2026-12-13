@@ -316,3 +316,30 @@ def test_j_final_line_result_json_parses(mock_target):
     assert parsed["exit"] == 0
     assert parsed["steps"][0]["ok"] is True
     assert parsed["finished_at"].endswith("Z")
+
+
+def test_k_api_step_respects_step_timeout(mock_target):
+    # A slow target (>5s) must not be cut off by the old hardcoded 5s client
+    # timeout — the step's own timeout_seconds governs the request.
+    spec = {"fail_fast": True, "steps": [
+        {"type": "api", "method": "GET", "url": f"{TARGET}/sleep?sec=6",
+         "timeout_seconds": 15}
+    ]}
+    proc = run_runner(spec, timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    result = parse_result_json(proc)
+    assert result["steps"][0]["ok"] is True
+    assert result["steps"][0]["duration_ms"] >= 5000
+
+
+def test_l_api_step_timeout_still_caps_long_steps(mock_target):
+    spec = {"fail_fast": True, "steps": [
+        {"type": "api", "method": "GET", "url": f"{TARGET}/sleep?sec=6",
+         "timeout_seconds": 2}
+    ]}
+    proc = run_runner(spec, timeout=60)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    result = parse_result_json(proc)
+    step = result["steps"][0]
+    assert step["ok"] is False
+    assert step["duration_ms"] < 10000
